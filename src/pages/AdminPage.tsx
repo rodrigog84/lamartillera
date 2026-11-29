@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, X, Save, LogOut, Search,
   LayoutGrid, Upload, Loader2, AlertCircle, RefreshCw,
-  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone,
+  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart,
 } from 'lucide-react';
 import { useAuctions } from '../hooks/useAuctions';
 import { createAuction, updateAuction, deleteAuction } from '../lib/auctionsApi';
@@ -17,6 +17,11 @@ import {
   VisitRequest,
   VisitRequestStatus,
 } from '../lib/visitRequestsApi';
+import {
+  countByAuction,
+  FavoriteInterest,
+  fetchFavoriteInterests,
+} from '../lib/favoritesAdminApi';
 
 const AUCTION_ORIGINS: AuctionOrigin[] = ['Privado', 'Judicial', 'Liquidación Concursal'];
 import clsx from 'clsx';
@@ -64,7 +69,7 @@ const EMPTY_FORM: FormData = {
   documents: {},
 };
 
-type Tab = 'subastas' | 'visitas' | 'administradores';
+type Tab = 'subastas' | 'interes' | 'visitas' | 'administradores';
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -77,13 +82,22 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [favoriteInterests, setFavoriteInterests] = useState<FavoriteInterest[]>([]);
+  const [interestAuctionId, setInterestAuctionId] = useState<string | null>(null);
   const imgInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetchFavoriteInterests()
+      .then(setFavoriteInterests)
+      .catch(() => setFavoriteInterests([]));
+  }, [auctions]);
 
   const filtered = auctions.filter(a =>
     a.title.toLowerCase().includes(search.toLowerCase()) ||
     a.commune.toLowerCase().includes(search.toLowerCase()) ||
     (a.lotNumber ?? '').toLowerCase().includes(search.toLowerCase())
   );
+  const favoriteInterestCounts = countByAuction(favoriteInterests);
 
   const openNew = () => {
     setForm(EMPTY_FORM);
@@ -249,6 +263,7 @@ export default function AdminPage() {
           <div className="flex gap-1">
             {([
               { id: 'subastas', label: 'Subastas', icon: LayoutGrid },
+              { id: 'interes', label: 'Interés', icon: Heart },
               { id: 'visitas', label: 'Visitas', icon: Calendar },
               { id: 'administradores', label: 'Administradores', icon: Users },
             ] as { id: Tab; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
@@ -298,13 +313,15 @@ export default function AdminPage() {
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50 border-b border-gray-100">
                       <tr>
-                        {['Lote', 'Subasta', 'Categoría', 'Estado', 'Precio', 'Fecha', 'Acciones'].map(h => (
+                        {['Lote', 'Subasta', 'Categoría', 'Estado', 'Interés', 'Precio', 'Fecha', 'Acciones'].map(h => (
                           <th key={h} className="px-5 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      {filtered.map(a => (
+                      {filtered.map(a => {
+                        const interestCount = favoriteInterestCounts[a.id] ?? 0;
+                        return (
                         <tr key={a.id} className="hover:bg-gray-50 transition-colors">
                           <td className="px-5 py-4">
                             <span className="font-mono text-sm font-semibold text-brand-purple-700">{a.lotNumber || '—'}</span>
@@ -321,6 +338,23 @@ export default function AdminPage() {
                               {a.status}
                             </span>
                           </td>
+                          <td className="px-5 py-4">
+                            <button
+                              type="button"
+                              onClick={() => interestCount > 0 && setInterestAuctionId(a.id)}
+                              disabled={interestCount === 0}
+                              className={clsx(
+                                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors',
+                                interestCount > 0
+                                  ? 'bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer'
+                                  : 'bg-gray-50 text-gray-400 cursor-default'
+                              )}
+                              title={interestCount > 0 ? 'Ver interesados' : 'Sin interesados'}
+                            >
+                              <Heart className={clsx('w-3.5 h-3.5', interestCount > 0 && 'fill-current')} />
+                              {interestCount}
+                            </button>
+                          </td>
                           <td className="px-5 py-4 font-semibold text-brand-purple-600">{a.minPrice.toLocaleString('es-CL')} {a.currency}</td>
                           <td className="px-5 py-4 text-gray-500">{a.auctionDate}</td>
                           <td className="px-5 py-4">
@@ -330,7 +364,7 @@ export default function AdminPage() {
                             </div>
                           </td>
                         </tr>
-                      ))}
+                      );})}
                     </tbody>
                   </table>
                 </div>
@@ -339,6 +373,15 @@ export default function AdminPage() {
           )}
         </>)}
 
+        {/* ── Tab: Interés (favoritos) ── */}
+        {activeTab === 'interes' && (
+          <AdminInterestTab
+            interests={favoriteInterests}
+            onRefresh={() => fetchFavoriteInterests().then(setFavoriteInterests).catch(() => setFavoriteInterests([]))}
+            onOpenAuction={id => setInterestAuctionId(id)}
+          />
+        )}
+
         {/* ── Tab: Visitas ── */}
         {activeTab === 'visitas' && <AdminVisitsTab />}
 
@@ -346,6 +389,14 @@ export default function AdminPage() {
         {activeTab === 'administradores' && <AdminUsersTab />}
 
       </div>
+
+      {interestAuctionId && (
+        <InterestDetailModal
+          auctionId={interestAuctionId}
+          interests={favoriteInterests.filter(i => i.auctionId === interestAuctionId)}
+          onClose={() => setInterestAuctionId(null)}
+        />
+      )}
 
       {/* ── Form modal ── */}
       {showForm && (
@@ -607,6 +658,183 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Admin Interest Tab (favoritos) ───────────────────────────────────────────
+function AdminInterestTab({
+  interests,
+  onRefresh,
+  onOpenAuction,
+}: {
+  interests: FavoriteInterest[];
+  onRefresh: () => void;
+  onOpenAuction: (auctionId: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const counts = countByAuction(interests);
+
+  const filtered = interests.filter(i => {
+    const q = search.toLowerCase();
+    return (
+      i.auctionTitle.toLowerCase().includes(q) ||
+      i.name.toLowerCase().includes(q) ||
+      i.email.toLowerCase().includes(q) ||
+      (i.phone ?? '').toLowerCase().includes(q) ||
+      i.lotNumber.toLowerCase().includes(q)
+    );
+  });
+
+  const grouped = filtered.reduce<Record<string, FavoriteInterest[]>>((acc, item) => {
+    (acc[item.auctionId] ??= []).push(item);
+    return acc;
+  }, {});
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h2 className="text-lg font-bold text-gray-900">Interés en remates</h2>
+          <p className="text-sm text-gray-500">
+            {Object.keys(counts).length} remate{Object.keys(counts).length !== 1 ? 's' : ''} con favoritos · {interests.length} interesado{interests.length !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <button onClick={onRefresh} className="p-2.5 border border-gray-200 rounded-xl text-gray-500 hover:bg-gray-50 transition-colors" title="Actualizar">
+          <RefreshCw className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="relative max-w-md mb-6">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+        <input
+          type="text"
+          placeholder="Buscar por remate, nombre o email…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-purple-400"
+        />
+      </div>
+
+      {Object.keys(grouped).length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm text-center py-16">
+          <Heart className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+          <p className="text-gray-400">Nadie ha marcado favoritos todavía{search ? ' con ese filtro' : ''}.</p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {Object.entries(grouped).map(([auctionId, people]) => {
+            const first = people[0];
+            return (
+              <div key={auctionId} className="bg-white rounded-2xl shadow-sm overflow-hidden border border-gray-100">
+                <div className="px-5 py-4 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    {first.lotNumber && (
+                      <p className="text-xs font-semibold text-brand-purple-600">Lote {first.lotNumber}</p>
+                    )}
+                    <h3 className="font-bold text-gray-900">{first.auctionTitle}</h3>
+                    <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" />
+                      {people.length} interesado{people.length !== 1 ? 's' : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuction(auctionId)}
+                    className="text-sm font-medium text-brand-purple-600 hover:underline"
+                  >
+                    Ver detalle
+                  </button>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {people.map(p => (
+                    <div key={`${p.auctionId}-${p.userId}`} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-gray-900 text-sm">{p.name}</p>
+                        <p className="text-xs text-gray-500">{p.email}{p.phone ? ` · ${p.phone}` : ''}</p>
+                      </div>
+                      <p className="text-xs text-gray-400">
+                        {new Date(p.favoritedAt).toLocaleString('es-CL')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InterestDetailModal({
+  auctionId,
+  interests,
+  onClose,
+}: {
+  auctionId: string;
+  interests: FavoriteInterest[];
+  onClose: () => void;
+}) {
+  const title = interests[0]?.auctionTitle ?? 'Remate';
+  const lot = interests[0]?.lotNumber;
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      onClick={e => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[85vh] flex flex-col">
+        <div className="px-6 py-5 border-b border-gray-100 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-red-500 mb-1">
+              <Heart className="w-4 h-4 fill-current" />
+              <span className="text-xs font-semibold uppercase tracking-wide">
+                {interests.length} interesado{interests.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+            {lot && <p className="text-xs font-semibold text-brand-purple-600">Lote {lot}</p>}
+            <h2 className="text-lg font-bold text-gray-900 truncate">{title}</h2>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 hover:bg-gray-100 rounded-xl transition-colors">
+            <X className="w-5 h-5 text-gray-500" />
+          </button>
+        </div>
+        <div className="overflow-y-auto p-4 space-y-2">
+          {interests.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-8">Sin interesados en este remate.</p>
+          ) : (
+            interests.map(p => (
+              <div key={`${auctionId}-${p.userId}`} className="border border-gray-100 rounded-xl px-4 py-3">
+                <p className="font-semibold text-gray-900 text-sm">{p.name}</p>
+                <div className="mt-1.5 space-y-1 text-sm text-gray-600">
+                  <p className="flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-gray-400" />
+                    <a href={`mailto:${p.email}`} className="hover:text-brand-purple-600">{p.email}</a>
+                  </p>
+                  {p.phone && (
+                    <p className="flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-gray-400" />
+                      <a
+                        href={`https://wa.me/${p.phone.replace(/[^\d]/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-green-600"
+                      >
+                        {p.phone}
+                      </a>
+                    </p>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400 mt-2">
+                  Marcó favorito el {new Date(p.favoritedAt).toLocaleString('es-CL')}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
     </div>
   );
 }
