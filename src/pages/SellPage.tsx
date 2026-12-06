@@ -100,8 +100,13 @@ export default function SellPage() {
       });
       setSent(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setError('No pudimos enviar tu solicitud. Intenta nuevamente o escríbenos a contacto@lamartillera.cl');
+    } catch (err) {
+      console.error('Error al enviar solicitud de venta:', err);
+      const detail = err instanceof Error ? err.message : '';
+      setError(
+        'No pudimos enviar tu solicitud. Intenta nuevamente o escríbenos a contacto@lamartillera.cl' +
+        (detail ? ` (detalle: ${detail})` : ''),
+      );
     } finally {
       setLoading(false);
     }
