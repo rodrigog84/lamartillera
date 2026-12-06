@@ -238,6 +238,39 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ── Quiero vender ── */}
+      <section className="py-16 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative overflow-hidden hero-gradient rounded-3xl p-8 lg:p-12 flex flex-col lg:flex-row items-center gap-8">
+            <div className="absolute inset-0 opacity-10 pointer-events-none">
+              <div className="absolute -top-10 -left-10 w-64 h-64 bg-white rounded-full blur-3xl" />
+              <div className="absolute -bottom-10 right-10 w-72 h-72 bg-white rounded-full blur-3xl" />
+            </div>
+            <div className="relative flex-1 text-center lg:text-left">
+              <p className="text-sm font-semibold text-blue-200 uppercase tracking-wider mb-3">Para vendedores</p>
+              <h2 className="text-3xl lg:text-4xl font-black text-white mb-4">¿Tienes un inmueble o vehículo para rematar?</h2>
+              <p className="text-blue-100 max-w-xl mb-7">
+                Cuéntanos qué quieres vender. Nuestro equipo evalúa tu caso y se pone en contacto contigo para publicarlo en una subasta.
+              </p>
+              <Link to="/vender" className="inline-flex items-center gap-2 px-8 py-4 bg-white text-brand-purple-600 font-bold rounded-2xl hover:bg-blue-50 transition-colors shadow-xl">
+                Quiero vender <ArrowRight className="w-5 h-5" />
+              </Link>
+            </div>
+            <div className="relative hidden md:flex gap-4 flex-shrink-0">
+              {[
+                { Icon: Building2, label: 'Inmuebles' },
+                { Icon: Car, label: 'Vehículos' },
+              ].map(({ Icon, label }) => (
+                <div key={label} className="w-32 h-32 bg-white/15 backdrop-blur-sm border border-white/20 rounded-2xl flex flex-col items-center justify-center gap-2">
+                  <Icon className="w-9 h-9 text-white" />
+                  <span className="text-sm font-semibold text-white">{label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ── Adjudicados teaser ── */}
       <section className="py-14 bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

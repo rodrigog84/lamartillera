@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertCircle, Building2, Car, Handshake, Loader2, Mail, MapPin, Phone, RefreshCw, Save, Search,
+  AlertCircle, Building2, Car, Handshake, Loader2, Mail, MapPin, Paperclip, Phone, RefreshCw, Save, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
   fetchAllSaleRequests,
+  getSaleAttachmentUrls,
   updateSaleRequest,
   SaleRequest,
   SaleRequestStatus,
@@ -20,6 +21,19 @@ export default function AdminSaleRequestsTab() {
   const [filter, setFilter] = useState<SaleRequestStatus | 'todos'>('todos');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<Record<string, { name: string; url: string }[]>>({});
+
+  const handleShowFiles = async (r: SaleRequest) => {
+    setUpdatingId(r.id);
+    try {
+      const urls = await getSaleAttachmentUrls(r.attachments);
+      setLinks(prev => ({ ...prev, [r.id]: urls }));
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -155,6 +169,31 @@ export default function AdminSaleRequestsTab() {
                     </p>
                   )}
                   <p className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2 whitespace-pre-wrap">{r.description}</p>
+                  {r.attachments.length > 0 && (
+                    <div className="mt-3">
+                      {links[r.id] ? (
+                        <div className="flex flex-wrap gap-2">
+                          {links[r.id].map(l => (
+                            <a
+                              key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-purple-600 bg-brand-purple-50 hover:bg-brand-purple-100 rounded-lg px-2.5 py-1.5 transition-colors"
+                            >
+                              <Paperclip className="w-3 h-3" />{l.name}
+                            </a>
+                          ))}
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleShowFiles(r)}
+                          disabled={updatingId === r.id}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-purple-600 hover:underline"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          {updatingId === r.id ? 'Cargando…' : `Ver archivos adjuntos (${r.attachments.length})`}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <p className="text-xs text-gray-400 mt-2">Recibida: {new Date(r.createdAt).toLocaleString('es-CL')}</p>
                 </div>
 

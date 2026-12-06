@@ -78,9 +78,20 @@ serve(async (req) => {
 
     const privacyVersion = b.privacyVersion ? String(b.privacyVersion).slice(0, 50) : null;
 
+    // Adjuntos: rutas "<uuid>/<archivo>" ya subidas al bucket privado (máx. 6)
+    const attachments: string[] = Array.isArray(b.attachments)
+      ? b.attachments
+          .map((p: unknown) => String(p))
+          .filter((p: string) => /^[0-9a-f-]{36}\/[^/]{1,200}$/i.test(p))
+          .slice(0, 6)
+      : [];
+
+    const admin = SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+      ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+      : null;
+
     // Persistir
-    if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-      const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    if (admin) {
       const { error: dbError } = await admin.from('sale_requests').insert({
         user_id: b.userId || null,
         name,
@@ -94,6 +105,7 @@ serve(async (req) => {
         expected_price: expectedPrice,
         currency: expectedPrice ? currency : null,
         status: 'nuevo',
+        attachments,
         privacy_accepted_at: new Date().toISOString(),
         privacy_version: privacyVersion,
       });
@@ -113,6 +125,29 @@ serve(async (req) => {
       location: escapeHtml([commune, region].filter(Boolean).join(', ')),
       price: expectedPrice ? `${expectedPrice.toLocaleString('es-CL')} ${currency ?? ''}`.trim() : '',
     };
+
+    // Enlaces temporales (7 días) a los adjuntos para el correo de administración
+    let attachmentLinks: { name: string; url: string }[] = [];
+    if (admin && attachments.length) {
+      const { data: signed } = await admin.storage
+        .from('sale-attachments')
+        .createSignedUrls(attachments, 60 * 60 * 24 * 7);
+      attachmentLinks = (signed ?? [])
+        .filter((s) => s.signedUrl)
+        .map((s) => ({
+          name: (s.path ?? '').split('/').pop()?.replace(/^\d+-/, '') ?? 'archivo',
+          url: s.signedUrl as string,
+        }));
+    }
+    const attachmentsHtml = attachmentLinks.length
+      ? `
+          <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+          <p style="font-weight: 700; color: #1e3a5f; margin: 0 0 8px;">Archivos adjuntos (${attachmentLinks.length})</p>
+          <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.8;">
+            ${attachmentLinks.map((a) => `<li><a href="${escapeHtml(a.url)}" style="color: #4a1a6b;">${escapeHtml(a.name)}</a></li>`).join('')}
+          </ul>
+          <p style="color: #999; font-size: 11px; margin: 8px 0 0;">Los enlaces expiran en 7 días; también están disponibles en el panel de administración.</p>`
+      : '';
 
     // 1. Notificación a La Martillera
     await sendEmail(
@@ -135,6 +170,7 @@ serve(async (req) => {
           </table>
           <p style="font-weight: 700; color: #1e3a5f; margin: 20px 0 8px;">Descripción</p>
           <p style="color: #555; line-height: 1.7; margin: 0; white-space: pre-wrap;">${s.description}</p>
+          ${attachmentsHtml}
           <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
           <p style="font-weight: 700; color: #1e3a5f; margin: 0 0 12px;">Datos de contacto</p>
           <table style="width: 100%; border-collapse: collapse; font-size: 14px; color: #444;">

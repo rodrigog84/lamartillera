@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2, Car, CheckCircle, Loader2, Send, Handshake, PhoneCall, Gavel, ShieldCheck,
+  Paperclip, X, FileText,
 } from 'lucide-react';
 import clsx from 'clsx';
 import PrivacyConsentCheckbox from '../components/PrivacyConsentCheckbox';
 import { REGIONS, CATEGORY_PROPERTY_TYPES } from '../utils/format';
 import { getCurrentUser } from '../utils/userAuth';
 import { PRIVACY_VERSION } from '../utils/privacy';
-import { submitSaleRequest, SaleCategory } from '../lib/saleRequestsApi';
+import {
+  submitSaleRequest, uploadSaleAttachments, SaleCategory,
+  SALE_MAX_FILES, SALE_MAX_FILE_MB, SALE_ACCEPTED_TYPES,
+} from '../lib/saleRequestsApi';
 
 const CATEGORIES: { id: SaleCategory; label: string; icon: React.ElementType }[] = [
   { id: 'Inmuebles', label: 'Inmueble', icon: Building2 },
@@ -36,6 +40,7 @@ export default function SellPage() {
     phone: current?.phone ?? '',
     website: '', // honeypot
   });
+  const [files, setFiles] = useState<File[]>([]);
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -50,6 +55,22 @@ export default function SellPage() {
     setForm(v => ({ ...v, assetType: CATEGORY_PROPERTY_TYPES[c][0] }));
   };
 
+  const handleFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    setError('');
+
+    const invalidType = picked.find(f => !SALE_ACCEPTED_TYPES.includes(f.type));
+    if (invalidType) { setError(`"${invalidType.name}" no es un formato permitido (JPG, PNG, WEBP o PDF).`); return; }
+    const tooBig = picked.find(f => f.size > SALE_MAX_FILE_MB * 1024 * 1024);
+    if (tooBig) { setError(`"${tooBig.name}" supera los ${SALE_MAX_FILE_MB} MB.`); return; }
+    if (files.length + picked.length > SALE_MAX_FILES) { setError(`Puedes adjuntar hasta ${SALE_MAX_FILES} archivos.`); return; }
+
+    setFiles(prev => [...prev, ...picked]);
+  };
+
+  const removeFile = (i: number) => setFiles(prev => prev.filter((_, idx) => idx !== i));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -59,6 +80,7 @@ export default function SellPage() {
     setLoading(true);
     try {
       const price = Number(form.expectedPrice.replace(/[^\d.]/g, ''));
+      const attachments = await uploadSaleAttachments(files);
       await submitSaleRequest({
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
@@ -71,6 +93,7 @@ export default function SellPage() {
         expectedPrice: price > 0 ? price : undefined,
         currency: price > 0 ? form.currency : undefined,
         userId: current?.id,
+        attachments,
         privacyAccepted: true,
         privacyVersion: PRIVACY_VERSION,
         website: form.website,
@@ -202,6 +225,43 @@ export default function SellPage() {
                 />
               </div>
 
+              {/* Adjuntos */}
+              <div>
+                <label className="label">
+                  Fotos o documentos <span className="text-gray-400 font-normal">(opcional)</span>
+                </label>
+                <label className="flex items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl py-5 px-4 cursor-pointer text-sm text-gray-500 hover:border-brand-purple-300 hover:bg-brand-purple-50/40 transition-colors">
+                  <Paperclip className="w-4 h-4" />
+                  <span>Adjuntar archivos (JPG, PNG, WEBP o PDF · máx. {SALE_MAX_FILE_MB} MB c/u · hasta {SALE_MAX_FILES})</span>
+                  <input
+                    type="file" multiple className="hidden"
+                    accept={SALE_ACCEPTED_TYPES.join(',')}
+                    onChange={handleFiles}
+                  />
+                </label>
+                {files.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {files.map((f, i) => (
+                      <li key={`${f.name}-${i}`} className="flex items-center gap-3 bg-gray-50 rounded-lg px-3 py-2 text-sm">
+                        {f.type.startsWith('image/') ? (
+                          <img src={URL.createObjectURL(f)} alt="" className="w-9 h-9 rounded object-cover flex-shrink-0" />
+                        ) : (
+                          <FileText className="w-5 h-5 text-red-400 flex-shrink-0" />
+                        )}
+                        <span className="flex-1 truncate text-gray-700">{f.name}</span>
+                        <span className="text-xs text-gray-400">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
+                        <button type="button" onClick={() => removeFile(i)} className="text-gray-400 hover:text-red-500" title="Quitar">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="text-xs text-gray-400 mt-2">
+                  Sugerencias: fotos del bien, certificado de dominio, permiso de circulación, documentos de gravámenes.
+                </p>
+              </div>
+
               <hr className="border-gray-100" />
 
               <div>
@@ -234,7 +294,7 @@ export default function SellPage() {
                 type="submit" disabled={loading}
                 className="w-full py-3.5 bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-white font-semibold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-70 flex items-center justify-center gap-2"
               >
-                {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Enviando...</> : <><Send className="w-4 h-4" /> Enviar solicitud</>}
+                {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> {files.length ? 'Subiendo archivos y enviando...' : 'Enviando...'}</> : <><Send className="w-4 h-4" /> Enviar solicitud</>}
               </button>
 
               <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400">

@@ -34,8 +34,14 @@ export interface SaleRequest {
   currency?: 'CLP' | 'UF';
   status: SaleRequestStatus;
   adminNotes?: string;
+  attachments: string[];
   createdAt: string;
 }
+
+export const SALE_BUCKET = 'sale-attachments';
+export const SALE_MAX_FILES = 6;
+export const SALE_MAX_FILE_MB = 10;
+export const SALE_ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 
 type Row = {
   id: string;
@@ -52,6 +58,7 @@ type Row = {
   currency: 'CLP' | 'UF' | null;
   status: SaleRequestStatus;
   admin_notes: string | null;
+  attachments: string[] | null;
   created_at: string;
 };
 
@@ -71,6 +78,7 @@ function rowToRequest(r: Row): SaleRequest {
     currency: r.currency ?? undefined,
     status: r.status,
     adminNotes: r.admin_notes ?? undefined,
+    attachments: r.attachments ?? [],
     createdAt: r.created_at,
   };
 }
@@ -87,10 +95,39 @@ export interface SaleRequestInput {
   expectedPrice?: number;
   currency?: 'CLP' | 'UF';
   userId?: string;
+  /** Rutas devueltas por uploadSaleAttachments */
+  attachments?: string[];
   privacyAccepted: boolean;
   privacyVersion: string;
   /** Honeypot anti-spam: debe ir vacío */
   website?: string;
+}
+
+/** Sube los archivos al bucket privado y devuelve sus rutas. */
+export async function uploadSaleAttachments(files: File[]): Promise<string[]> {
+  if (!files.length) return [];
+  const folder = crypto.randomUUID();
+  const paths: string[] = [];
+  for (const file of files) {
+    const safeName = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80);
+    const path = `${folder}/${Date.now()}-${safeName}`;
+    const { error } = await supabase.storage.from(SALE_BUCKET).upload(path, file, { contentType: file.type });
+    if (error) throw new Error(`No se pudo subir "${file.name}": ${error.message}`);
+    paths.push(path);
+  }
+  return paths;
+}
+
+/** URLs temporales (1 h) para ver adjuntos desde el panel admin */
+export async function getSaleAttachmentUrls(paths: string[]): Promise<{ name: string; url: string }[]> {
+  const { data, error } = await supabase.storage.from(SALE_BUCKET).createSignedUrls(paths, 3600);
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .filter(d => d.signedUrl)
+    .map(d => ({
+      name: (d.path ?? '').split('/').pop()?.replace(/^\d+-/, '') ?? 'archivo',
+      url: d.signedUrl as string,
+    }));
 }
 
 /** Envía la solicitud (Edge Function: guarda y notifica por correo). */
