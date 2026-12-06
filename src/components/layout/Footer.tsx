@@ -54,6 +54,7 @@ export default function Footer() {
               {[
                 { to: '/', label: 'Inicio' },
                 { to: '/subastas', label: 'Ver Subastas' },
+                { to: '/vender', label: 'Quiero vender' },
                 { to: '/nosotros', label: 'Nosotros' },
                 { to: '/contacto', label: 'Contacto' },
                 { to: '/politica-de-privacidad', label: 'Política de Privacidad' },

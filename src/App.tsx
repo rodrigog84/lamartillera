@@ -54,6 +54,7 @@ import UserLoginPage from './pages/UserLoginPage';
 import UserDashboardPage from './pages/UserDashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import SellPage from './pages/SellPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import AcceptPrivacyPage from './pages/AcceptPrivacyPage';
 import { initUserSession, getCurrentUser } from './utils/userAuth';
@@ -98,6 +99,7 @@ export default function App() {
           <Route path="/subastas/:id"  element={<AuctionDetailPage />} />
           <Route path="/como-funciona" element={<HowItWorksPage />} />
           <Route path="/adjudicados"   element={<AdjudicatedPage />} />
+          <Route path="/vender"        element={<SellPage />} />
           <Route path="/nosotros"      element={<AboutPage />} />
           <Route path="/contacto"      element={<ContactPage />} />
           <Route path="*"              element={<NotFoundPage />} />

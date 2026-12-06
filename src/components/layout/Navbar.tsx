@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { to: '/', label: 'Inicio' },
   { to: '/subastas', label: 'Subastas' },
   { to: '/adjudicados', label: 'Adjudicados' },
+  { to: '/vender', label: 'Quiero vender' },
   { to: '/como-funciona', label: 'Cómo funciona' },
   { to: '/nosotros', label: 'Nosotros' },
   { to: '/contacto', label: 'Contacto' },

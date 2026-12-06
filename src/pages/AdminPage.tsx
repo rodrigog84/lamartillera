@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, X, Save, LogOut, Search,
   LayoutGrid, Upload, Loader2, AlertCircle, RefreshCw,
-  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart,
+  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart, Handshake,
 } from 'lucide-react';
+import AdminSaleRequestsTab from '../components/AdminSaleRequestsTab';
 import { useAuctions } from '../hooks/useAuctions';
 import { createAuction, updateAuction, deleteAuction } from '../lib/auctionsApi';
 import { uploadFile } from '../lib/storageApi';
@@ -69,7 +70,7 @@ const EMPTY_FORM: FormData = {
   documents: {},
 };
 
-type Tab = 'subastas' | 'interes' | 'visitas' | 'administradores';
+type Tab = 'subastas' | 'interes' | 'visitas' | 'ventas' | 'administradores';
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -265,6 +266,7 @@ export default function AdminPage() {
               { id: 'subastas', label: 'Subastas', icon: LayoutGrid },
               { id: 'interes', label: 'Interés', icon: Heart },
               { id: 'visitas', label: 'Visitas', icon: Calendar },
+              { id: 'ventas', label: 'Quiero vender', icon: Handshake },
               { id: 'administradores', label: 'Administradores', icon: Users },
             ] as { id: Tab; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
               <button
@@ -384,6 +386,7 @@ export default function AdminPage() {
 
         {/* ── Tab: Visitas ── */}
         {activeTab === 'visitas' && <AdminVisitsTab />}
+        {activeTab === 'ventas' && <AdminSaleRequestsTab />}
 
         {/* ── Tab: Administradores ── */}
         {activeTab === 'administradores' && <AdminUsersTab />}
