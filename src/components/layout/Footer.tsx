@@ -56,6 +56,7 @@ export default function Footer() {
                 { to: '/subastas', label: 'Ver Subastas' },
                 { to: '/nosotros', label: 'Nosotros' },
                 { to: '/contacto', label: 'Contacto' },
+                { to: '/politica-de-privacidad', label: 'Política de Privacidad' },
               ].map(link => (
                 <li key={link.to}>
                   <Link

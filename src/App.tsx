@@ -1,9 +1,41 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+// Rutas donde no se exige aceptar la política (para poder leerla / aceptarla / entrar como admin)
+const PRIVACY_EXEMPT = [PRIVACY_ACCEPT_PATH, PRIVACY_POLICY_PATH, '/login', '/admin'];
+
+/**
+ * Valida la sesión al arrancar y obliga a autorizar el uso de datos (Ley 21.719)
+ * a cualquier usuario autenticado que aún no lo haya hecho (p. ej. alta con Google desde "Ingresar").
+ */
+function PrivacyGate() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => { initUserSession().finally(() => setVersion(v => v + 1)); };
+    refresh();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      // setTimeout evita llamar a supabase dentro del callback de auth (riesgo de bloqueo)
+      if (event === 'SIGNED_IN') setTimeout(refresh, 0);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const user = getCurrentUser();
+    if (user && user.privacyAccepted === false && !user.isAdmin && !PRIVACY_EXEMPT.includes(pathname)) {
+      navigate(`${PRIVACY_ACCEPT_PATH}?next=${encodeURIComponent(pathname + search)}`, { replace: true });
+    }
+  }, [pathname, search, version, navigate]);
+
   return null;
 }
 import Layout from './components/layout/Layout';
@@ -22,7 +54,10 @@ import UserLoginPage from './pages/UserLoginPage';
 import UserDashboardPage from './pages/UserDashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
-import { initUserSession } from './utils/userAuth';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
+import AcceptPrivacyPage from './pages/AcceptPrivacyPage';
+import { initUserSession, getCurrentUser } from './utils/userAuth';
+import { PRIVACY_ACCEPT_PATH, PRIVACY_POLICY_PATH } from './utils/privacy';
 import { supabase } from './lib/supabase';
 import { Loader2 } from 'lucide-react';
 
@@ -52,12 +87,10 @@ function ProtectedAdmin() {
 }
 
 export default function App() {
-  // Valida sesión de usuario al arrancar (refresca el cache de localStorage)
-  useEffect(() => { initUserSession(); }, []);
-
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <PrivacyGate />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/"              element={<HomePage />} />
@@ -76,6 +109,8 @@ export default function App() {
         <Route path="/mi-cuenta"            element={<UserDashboardPage />} />
         <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
         <Route path="/nueva-contrasena"     element={<ResetPasswordPage />} />
+        <Route path={PRIVACY_POLICY_PATH}   element={<PrivacyPolicyPage />} />
+        <Route path={PRIVACY_ACCEPT_PATH}   element={<AcceptPrivacyPage />} />
       </Routes>
     </BrowserRouter>
   );

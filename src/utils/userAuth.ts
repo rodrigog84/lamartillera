@@ -1,6 +1,7 @@
 // Sistema de usuarios regulares — Mock mode usa localStorage, Supabase mode usa Auth real.
 
 import { supabase } from '../lib/supabase';
+import { PRIVACY_PENDING_KEY, PRIVACY_VERSION } from './privacy';
 
 export interface UserProfile {
   id: string;
@@ -9,6 +10,8 @@ export interface UserProfile {
   phone?: string;
   createdAt: string;
   isAdmin?: boolean;
+  /** false = aún no autoriza el uso de datos (Ley 21.719). undefined = no aplica (mock/legacy). */
+  privacyAccepted?: boolean;
 }
 
 const MOCK = import.meta.env.VITE_MOCK_MODE === 'true';
@@ -23,6 +26,53 @@ function getMockUsers(): UserProfile[] {
 }
 function saveMockUsers(users: UserProfile[]) {
   localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+
+/**
+ * Determina si el usuario ya autorizó el uso de datos. Fuentes (en orden):
+ * 1) perfil en BD, 2) user_metadata del registro por formulario,
+ * 3) marca local dejada al registrarse con Google. Si encuentra 2 o 3, lo persiste en el perfil.
+ */
+async function resolvePrivacyAccepted(
+  authUser: { id: string; user_metadata?: Record<string, unknown> },
+  profile: { privacy_accepted_at?: string | null } | null,
+): Promise<boolean> {
+  if (profile?.privacy_accepted_at) return true;
+
+  const metaAt = authUser.user_metadata?.privacy_accepted_at as string | undefined;
+  const metaVersion = authUser.user_metadata?.privacy_version as string | undefined;
+  const pendingVersion = localStorage.getItem(PRIVACY_PENDING_KEY);
+
+  const acceptedAt = metaAt ?? (pendingVersion ? new Date().toISOString() : null);
+  if (!acceptedAt) return false;
+
+  const { error } = await supabase.from('profiles').upsert({
+    id: authUser.id,
+    privacy_accepted_at: acceptedAt,
+    privacy_version: metaVersion ?? pendingVersion ?? PRIVACY_VERSION,
+  }, { onConflict: 'id' });
+
+  if (!error) localStorage.removeItem(PRIVACY_PENDING_KEY);
+  return !error;
+}
+
+/** Registra la autorización del usuario autenticado actual. */
+export async function acceptPrivacy(): Promise<{ ok: boolean; error?: string }> {
+  const current = getCurrentUser();
+  if (!current) return { ok: false, error: 'No hay sesión activa.' };
+
+  if (!MOCK) {
+    const { error } = await supabase.from('profiles').upsert({
+      id: current.id,
+      privacy_accepted_at: new Date().toISOString(),
+      privacy_version: PRIVACY_VERSION,
+    }, { onConflict: 'id' });
+    if (error) return { ok: false, error: error.message };
+  }
+
+  localStorage.removeItem(PRIVACY_PENDING_KEY);
+  localStorage.setItem(USER_KEY, JSON.stringify({ ...current, privacyAccepted: true }));
+  return { ok: true };
 }
 
 // ── API pública ──
@@ -78,6 +128,8 @@ export async function initUserSession(): Promise<UserProfile | null> {
     }, { onConflict: 'id' });
   }
 
+  const privacyAccepted = await resolvePrivacyAccepted(session.user, profile);
+
   const user: UserProfile = {
     id: session.user.id,
     name: profile?.name
@@ -89,6 +141,7 @@ export async function initUserSession(): Promise<UserProfile | null> {
     phone: profile?.phone ?? undefined,
     createdAt: profile?.created_at ?? session.user.created_at,
     isAdmin: profile?.is_admin === true,
+    privacyAccepted,
   };
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   return user;
@@ -121,7 +174,13 @@ export async function registerUser(
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
-    options: { data: { name: name.trim() } },
+    options: {
+      data: {
+        name: name.trim(),
+        privacy_accepted_at: new Date().toISOString(),
+        privacy_version: PRIVACY_VERSION,
+      },
+    },
   });
 
   if (error) return { ok: false, error: error.message };
@@ -167,6 +226,8 @@ export async function loginUser(
     .eq('id', data.user.id)
     .maybeSingle();
 
+  const privacyAccepted = await resolvePrivacyAccepted(data.user, profile);
+
   const user: UserProfile = {
     id: data.user.id,
     name: profile?.name ?? data.user.email?.split('@')[0] ?? '',
@@ -174,6 +235,7 @@ export async function loginUser(
     phone: profile?.phone ?? undefined,
     createdAt: profile?.created_at ?? new Date().toISOString(),
     isAdmin: profile?.is_admin === true,
+    privacyAccepted,
   };
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   return { ok: true };

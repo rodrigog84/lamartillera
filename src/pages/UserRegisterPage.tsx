@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { User, Mail, Phone, Lock, Eye, EyeOff, Loader2, CheckCircle, ArrowLeft } from 'lucide-react';
 import { registerUser } from '../utils/userAuth';
 import { supabase } from '../lib/supabase';
+import PrivacyConsentCheckbox from '../components/PrivacyConsentCheckbox';
+import { PRIVACY_PENDING_KEY, PRIVACY_VERSION } from '../utils/privacy';
 
 export default function UserRegisterPage() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', confirm: '' });
@@ -11,10 +13,20 @@ export default function UserRegisterPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError]         = useState('');
   const [success, setSuccess]     = useState(false);
+  const [consent, setConsent]     = useState(false);
+
+  // Descarta marcas de intentos de registro anteriores abandonados
+  useEffect(() => { localStorage.removeItem(PRIVACY_PENDING_KEY); }, []);
 
   const handleGoogle = async () => {
-    setGoogleLoading(true);
     setError('');
+    if (!consent) {
+      setError('Debes autorizar el uso de tus datos personales para registrarte.');
+      return;
+    }
+    setGoogleLoading(true);
+    // Se confirma y persiste al volver de Google (ver initUserSession)
+    localStorage.setItem(PRIVACY_PENDING_KEY, PRIVACY_VERSION);
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/mi-cuenta` },
@@ -28,6 +40,7 @@ export default function UserRegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!consent) { setError('Debes autorizar el uso de tus datos personales para registrarte.'); return; }
     if (form.password !== form.confirm) { setError('Las contraseñas no coinciden.'); return; }
     if (form.password.length < 6) { setError('La contraseña debe tener al menos 6 caracteres.'); return; }
     setLoading(true);
@@ -57,6 +70,10 @@ export default function UserRegisterPage() {
           {/* Google OAuth */}
           {!success && (
             <>
+              <div className="mb-4 p-3.5 rounded-xl bg-gray-50 border border-gray-100">
+                <PrivacyConsentCheckbox checked={consent} onChange={setConsent} />
+              </div>
+
               <button
                 type="button"
                 onClick={handleGoogle}
