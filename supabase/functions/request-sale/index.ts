@@ -5,7 +5,7 @@ const BREVO_API_KEY = Deno.env.get('BREVO_API_KEY') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 /** Destino temporal de pruebas para notificaciones a La Martillera */
-const ADMIN_EMAIL  = 'rodrigo.gonzalez@arnou.cl';
+const ADMIN_EMAILS = ['rodrigo.gonzalez@arnou.cl', 'jlira@lamartillera.cl'];
 const SENDER_NAME  = 'La Martillera';
 const SENDER_EMAIL = 'contacto@lamartillera.cl';
 
@@ -28,13 +28,13 @@ function escapeHtml(str: string) {
     .replace(/"/g, '&quot;');
 }
 
-async function sendEmail(to: string, toName: string, subject: string, html: string) {
+async function sendEmail(to: string | string[], toName: string, subject: string, html: string) {
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       sender: { name: SENDER_NAME, email: SENDER_EMAIL },
-      to: [{ email: to, name: toName }],
+      to: (Array.isArray(to) ? to : [to]).map((email) => ({ email, name: toName })),
       subject,
       htmlContent: html,
     }),
@@ -151,7 +151,7 @@ serve(async (req) => {
 
     // 1. Notificación a La Martillera
     await sendEmail(
-      ADMIN_EMAIL,
+      ADMIN_EMAILS,
       'La Martillera',
       `[Quiero vender] ${s.category} — ${s.assetType} — ${s.name}`,
       `
