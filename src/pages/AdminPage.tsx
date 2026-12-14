@@ -334,13 +334,16 @@ export default function AdminPage() {
                   <p className="text-gray-400">No hay subastas. ¡Crea la primera!</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                <table className="w-full text-sm table-fixed">
                     <thead className="bg-gray-50 border-b border-gray-100">
                       <tr>
-                        {['Lote', 'Subasta', 'Categoría', 'Origen', 'Estado', 'Interés', 'Precio', 'Fecha', 'Acciones'].map(h => (
-                          <th key={h} className="px-5 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
-                        ))}
+                        <th className="w-14 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Lote</th>
+                        <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Subasta</th>
+                        <th className="w-[7.5rem] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Estado</th>
+                        <th className="w-20 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Interés</th>
+                        <th className="w-28 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Precio</th>
+                        <th className="w-28 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Fecha</th>
+                        <th className="w-24 px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
@@ -349,32 +352,35 @@ export default function AdminPage() {
                         const origin = a.origin ?? 'Privado';
                         return (
                         <tr key={a.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-5 py-4">
+                          <td className="px-3 py-3 align-top">
                             <span className="font-mono text-sm font-semibold text-brand-purple-700">{a.lotNumber || '—'}</span>
                           </td>
-                          <td className="px-5 py-4">
-                            <p className="font-semibold text-gray-900 max-w-xs truncate">{a.title}</p>
-                            <p className="text-xs text-gray-400 mt-0.5">{a.commune}, {a.region.split(' - ')[1] ?? a.region}</p>
+                          <td className="px-3 py-3 align-top min-w-0">
+                            <p className="font-semibold text-gray-900 truncate" title={a.title}>{a.title}</p>
+                            <p className="text-xs text-gray-400 mt-0.5 truncate">{a.commune}, {a.region.split(' - ')[1] ?? a.region}</p>
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              <span className="px-2 py-0.5 bg-brand-blue-50 text-brand-blue-700 text-[11px] font-medium rounded-full">
+                                {a.category ?? 'Inmuebles'}
+                              </span>
+                              <span
+                                title={origin}
+                                className={clsx(
+                                  'px-2 py-0.5 rounded-full text-[11px] font-medium',
+                                  origin === 'Judicial' ? 'bg-amber-100 text-amber-800' :
+                                  origin === 'Liquidación Concursal' ? 'bg-red-100 text-red-700' :
+                                  'bg-gray-100 text-gray-600'
+                                )}
+                              >
+                                {origin === 'Liquidación Concursal' ? 'Liq. Concursal' : origin}
+                              </span>
+                            </div>
                           </td>
-                          <td className="px-5 py-4">
-                            <span className="px-2 py-1 bg-brand-blue-50 text-brand-blue-700 text-xs font-medium rounded-full">{a.category ?? 'Inmuebles'}</span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <span className={clsx(
-                              'px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap',
-                              origin === 'Judicial' ? 'bg-amber-100 text-amber-800' :
-                              origin === 'Liquidación Concursal' ? 'bg-red-100 text-red-700' :
-                              'bg-gray-100 text-gray-600'
-                            )}>
-                              {origin}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <span className={clsx('px-2.5 py-1 rounded-full text-xs font-medium', a.status === 'Disponible' ? 'bg-green-100 text-green-700' : a.status === 'Adjudicada' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-700')}>
+                          <td className="px-3 py-3 align-top">
+                            <span className={clsx('px-2 py-1 rounded-full text-xs font-medium', a.status === 'Disponible' ? 'bg-green-100 text-green-700' : a.status === 'Adjudicada' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-700')}>
                               {a.status}
                             </span>
                           </td>
-                          <td className="px-5 py-4">
+                          <td className="px-3 py-3 align-top">
                             <button
                               type="button"
                               onClick={() => interestCount > 0 && setInterestAuctionId(a.id)}
@@ -391,10 +397,12 @@ export default function AdminPage() {
                               {interestCount}
                             </button>
                           </td>
-                          <td className="px-5 py-4 font-semibold text-brand-purple-600">{a.minPrice.toLocaleString('es-CL')} {a.currency}</td>
-                          <td className="px-5 py-4 text-gray-500">{a.auctionDate}</td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
+                          <td className="px-3 py-3 align-top font-semibold text-brand-purple-600 whitespace-nowrap text-xs sm:text-sm">
+                            {a.minPrice.toLocaleString('es-CL')} {a.currency}
+                          </td>
+                          <td className="px-3 py-3 align-top text-gray-500 text-xs sm:text-sm whitespace-nowrap">{a.auctionDate}</td>
+                          <td className="px-3 py-3 align-top">
+                            <div className="flex items-center gap-1">
                               <button onClick={() => openEdit(a)} className="p-2 text-gray-500 hover:text-brand-blue-600 hover:bg-brand-blue-50 rounded-lg transition-colors"><Edit2 className="w-4 h-4" /></button>
                               <button onClick={() => handleDelete(a.id, a.title)} className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"><Trash2 className="w-4 h-4" /></button>
                             </div>
@@ -403,7 +411,6 @@ export default function AdminPage() {
                       );})}
                     </tbody>
                   </table>
-                </div>
               )}
             </div>
           )}
