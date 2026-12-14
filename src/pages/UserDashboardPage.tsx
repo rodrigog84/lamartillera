@@ -125,6 +125,7 @@ function LiquidatorRematesTab({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'activos' | 'adjudicados' | 'todos'>('activos');
 
   useEffect(() => {
     Promise.all([
@@ -168,20 +169,51 @@ function LiquidatorRematesTab({ userId }: { userId: string }) {
   }
 
   const interestCounts = countByAuction(interests);
+  const filtered = auctions.filter(a => {
+    if (filter === 'activos') return a.status !== 'Adjudicada';
+    if (filter === 'adjudicados') return a.status === 'Adjudicada';
+    return true;
+  });
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-500">
-        {auctions.length} remate{auctions.length !== 1 ? 's' : ''} asociado{auctions.length !== 1 ? 's' : ''} · solo lectura
-      </p>
-      {auctions.map(a => {
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-500">
+          {auctions.length} remate{auctions.length !== 1 ? 's' : ''} asociado{auctions.length !== 1 ? 's' : ''} · solo lectura
+        </p>
+        <div className="flex gap-1 bg-gray-100 rounded-lg p-0.5">
+          {([
+            { id: 'activos' as const, label: 'Activos' },
+            { id: 'adjudicados' as const, label: 'Adjudicados' },
+            { id: 'todos' as const, label: 'Todos' },
+          ]).map(f => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              className={clsx(
+                'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors',
+                filter === f.id ? 'bg-white text-brand-purple-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="text-sm text-gray-400 bg-white rounded-2xl border border-gray-100 px-5 py-10 text-center">
+          No hay remates en este filtro.
+        </p>
+      ) : filtered.map(a => {
         const auctionInterests = interests.filter(i => i.auctionId === a.id);
         const auctionVisits = visits.filter(v => v.auctionId === a.id);
         const open = expanded === a.id;
         return (
           <div key={a.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
-            <div className="p-5 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="p-5 flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 flex-1">
                 {a.lotNumber && <p className="text-xs font-semibold text-brand-purple-600 mb-0.5">Lote {a.lotNumber}</p>}
                 <h3 className="font-bold text-gray-900">{a.title}</h3>
                 <p className="text-sm text-gray-500 mt-0.5">{a.commune}, {a.region}</p>
@@ -192,25 +224,24 @@ function LiquidatorRematesTab({ userId }: { userId: string }) {
                   )}>{a.status}</span>
                   <span className="badge text-xs bg-red-50 text-red-700">Liquidación Concursal</span>
                 </div>
-              </div>
-              <div className="text-right space-y-1">
-                <p className="font-bold text-brand-blue-600">{formatPrice(a)}</p>
-                <p className="text-xs text-gray-500">Subasta: {formatDate(a.auctionDate)}</p>
-                <p className="text-xs text-gray-500">
-                  {interestCounts[a.id] ?? 0} interesado{(interestCounts[a.id] ?? 0) !== 1 ? 's' : ''} · {auctionVisits.length} visita{auctionVisits.length !== 1 ? 's' : ''}
+                <p className="text-xs text-gray-500 mt-3">
+                  Subasta: {formatDate(a.auctionDate)} · {formatPrice(a)} · {interestCounts[a.id] ?? 0} interesado{(interestCounts[a.id] ?? 0) !== 1 ? 's' : ''} · {auctionVisits.length} visita{auctionVisits.length !== 1 ? 's' : ''}
                 </p>
-                <div className="flex gap-2 justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(open ? null : a.id)}
-                    className="text-xs font-semibold text-brand-purple-600 hover:underline"
-                  >
-                    {open ? 'Ocultar detalle' : 'Ver interés y visitas'}
-                  </button>
-                  <Link to={`/subastas/${a.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-gray-500 hover:text-gray-800">
-                    Ficha <ExternalLink className="w-3 h-3" />
-                  </Link>
-                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setExpanded(open ? null : a.id)}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-brand-purple-600 border border-brand-purple-200 rounded-xl hover:bg-brand-purple-50 transition-colors"
+                >
+                  {open ? 'Ocultar detalle' : 'Ver interés y visitas'}
+                </button>
+                <Link
+                  to={`/subastas/${a.id}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 rounded-xl hover:opacity-90 transition-opacity shadow-sm"
+                >
+                  Ver ficha <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
               </div>
             </div>
 
