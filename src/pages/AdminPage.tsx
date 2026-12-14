@@ -338,7 +338,7 @@ export default function AdminPage() {
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50 border-b border-gray-100">
                       <tr>
-                        {['Lote', 'Subasta', 'Categoría', 'Estado', 'Interés', 'Precio', 'Fecha', 'Acciones'].map(h => (
+                        {['Lote', 'Subasta', 'Categoría', 'Origen', 'Estado', 'Interés', 'Precio', 'Fecha', 'Acciones'].map(h => (
                           <th key={h} className="px-5 py-4 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
                         ))}
                       </tr>
@@ -346,6 +346,7 @@ export default function AdminPage() {
                     <tbody className="divide-y divide-gray-50">
                       {filtered.map(a => {
                         const interestCount = favoriteInterestCounts[a.id] ?? 0;
+                        const origin = a.origin ?? 'Privado';
                         return (
                         <tr key={a.id} className="hover:bg-gray-50 transition-colors">
                           <td className="px-5 py-4">
@@ -357,6 +358,16 @@ export default function AdminPage() {
                           </td>
                           <td className="px-5 py-4">
                             <span className="px-2 py-1 bg-brand-blue-50 text-brand-blue-700 text-xs font-medium rounded-full">{a.category ?? 'Inmuebles'}</span>
+                          </td>
+                          <td className="px-5 py-4">
+                            <span className={clsx(
+                              'px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap',
+                              origin === 'Judicial' ? 'bg-amber-100 text-amber-800' :
+                              origin === 'Liquidación Concursal' ? 'bg-red-100 text-red-700' :
+                              'bg-gray-100 text-gray-600'
+                            )}>
+                              {origin}
+                            </span>
                           </td>
                           <td className="px-5 py-4">
                             <span className={clsx('px-2.5 py-1 rounded-full text-xs font-medium', a.status === 'Disponible' ? 'bg-green-100 text-green-700' : a.status === 'Adjudicada' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-700')}>
