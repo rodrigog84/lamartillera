@@ -43,8 +43,9 @@ export async function fetchLiquidators(): Promise<SystemUser[]> {
 }
 
 export async function setLiquidatorFlag(userId: string, isLiquidator: boolean): Promise<void> {
-  const { error } = await supabase
-    .from('profiles')
-    .upsert({ id: userId, is_liquidator: isLiquidator }, { onConflict: 'id' });
+  const { error } = await supabase.rpc('set_profile_liquidator', {
+    target_id: userId,
+    flag: isLiquidator,
+  });
   if (error) throw new Error(error.message);
 }
