@@ -25,8 +25,10 @@ CREATE POLICY "profiles_admin_update"
     )
   );
 
--- Listado de usuarios para el panel admin (incluye flag liquidador)
-CREATE OR REPLACE FUNCTION public.get_all_users_admin()
+-- Hay que hacer DROP: CREATE OR REPLACE no puede cambiar el tipo de retorno
+DROP FUNCTION IF EXISTS public.get_all_users_admin();
+
+CREATE FUNCTION public.get_all_users_admin()
 RETURNS TABLE (
   id            uuid,
   name          text,
@@ -57,8 +59,10 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.get_all_users_admin() TO authenticated;
 
--- Interesados (favoritos): admin ve todos; liquidador solo de sus remates
-CREATE OR REPLACE FUNCTION public.get_favorite_interests_admin()
+-- Misma firma de retorno: CREATE OR REPLACE alcanza; el DROP evita choques
+DROP FUNCTION IF EXISTS public.get_favorite_interests_admin();
+
+CREATE FUNCTION public.get_favorite_interests_admin()
 RETURNS TABLE (
   auction_id    uuid,
   auction_title text,
