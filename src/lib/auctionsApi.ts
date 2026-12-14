@@ -35,6 +35,8 @@ type AuctionRow = {
   doc_cav: string | null;
   doc_gravamenes: string | null;
   visits: AuctionVisit[] | null;
+  liquidator_id: string | null;
+  liquidator_name: string | null;
   created_at: string;
 };
 
@@ -77,6 +79,8 @@ function rowToAuction(row: AuctionRow): Auction {
       cav: row.doc_cav ?? undefined,
       gravamenes: row.doc_gravamenes ?? undefined,
     },
+    liquidatorId: row.liquidator_id ?? undefined,
+    liquidatorName: row.liquidator_name ?? undefined,
     createdAt: row.created_at,
   };
 }
@@ -111,6 +115,8 @@ function auctionToRow(a: Omit<Auction, 'id' | 'createdAt'>) {
     doc_cav: a.documents?.cav ?? null,
     doc_gravamenes: a.documents?.gravamenes ?? null,
     visits: a.visits ?? [],
+    liquidator_id: a.origin === 'Liquidación Concursal' ? (a.liquidatorId ?? null) : null,
+    liquidator_name: a.origin === 'Liquidación Concursal' ? (a.liquidatorName ?? null) : null,
   };
 }
 
@@ -122,6 +128,20 @@ export async function fetchAuctions(): Promise<Auction[]> {
   const { data, error } = await supabase
     .from('auctions')
     .select('*')
+    .order('auction_date', { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return (data as AuctionRow[]).map(rowToAuction);
+}
+
+/** Remates asociados a un liquidador */
+export async function fetchAuctionsByLiquidator(liquidatorId: string): Promise<Auction[]> {
+  if (MOCK) return getMockAuctions().filter(a => a.liquidatorId === liquidatorId);
+
+  const { data, error } = await supabase
+    .from('auctions')
+    .select('*')
+    .eq('liquidator_id', liquidatorId)
     .order('auction_date', { ascending: true });
 
   if (error) throw new Error(error.message);

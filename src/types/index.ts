@@ -71,5 +71,9 @@ export interface Auction {
   /** Fechas/horas de visita (pueden ser varias) */
   visits: AuctionVisit[];
   documents?: AuctionDocument;
+  /** Liquidador asociado (requerido si origin = Liquidación Concursal) */
+  liquidatorId?: string;
+  /** Nombre del liquidador (ficha pública) */
+  liquidatorName?: string;
   createdAt: string;
 }

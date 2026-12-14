@@ -1,15 +1,23 @@
 import { useState, useEffect } from 'react';
 import { Navigate, Link } from 'react-router-dom';
-import { Heart, User, Phone, Mail, Save, Loader2, LogOut, CheckCircle, Edit2, ArrowLeft, LayoutGrid, Calendar, Clock } from 'lucide-react';
+import { Heart, User, Phone, Mail, Save, Loader2, LogOut, CheckCircle, Edit2, ArrowLeft, LayoutGrid, Calendar, Clock, Scale, ExternalLink } from 'lucide-react';
 import { getCurrentUser, logoutUser, updateUserProfile, UserProfile } from '../utils/userAuth';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAuctions } from '../hooks/useAuctions';
 import AuctionCard from '../components/AuctionCard';
-import { fetchMyVisitRequests, VisitRequest, VisitRequestStatus } from '../lib/visitRequestsApi';
-import { formatDate } from '../utils/format';
+import {
+  fetchMyVisitRequests,
+  fetchLiquidatorVisitRequests,
+  VisitRequest,
+  VisitRequestStatus,
+} from '../lib/visitRequestsApi';
+import { fetchAuctionsByLiquidator } from '../lib/auctionsApi';
+import { countByAuction, FavoriteInterest, fetchFavoriteInterests } from '../lib/favoritesAdminApi';
+import { Auction } from '../types';
+import { formatDate, formatPrice } from '../utils/format';
 import clsx from 'clsx';
 
-type Tab = 'favoritos' | 'visitas' | 'datos';
+type Tab = 'remates' | 'favoritos' | 'visitas' | 'datos';
 
 const STATUS_LABEL: Record<VisitRequestStatus, string> = {
   pendiente: 'Pendiente',
@@ -33,12 +41,19 @@ export default function UserDashboardPage() {
 }
 
 function Dashboard({ user }: { user: UserProfile }) {
-  const [tab, setTab] = useState<Tab>('favoritos');
+  const [tab, setTab] = useState<Tab>(user.isLiquidator ? 'remates' : 'favoritos');
 
   const handleLogout = async () => {
     await logoutUser();
     window.location.href = '/';
   };
+
+  const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
+    ...(user.isLiquidator ? [{ id: 'remates' as const, label: 'Mis remates', icon: Scale }] : []),
+    { id: 'favoritos', label: 'Mis favoritos', icon: Heart },
+    { id: 'visitas',   label: 'Mis visitas',   icon: Calendar },
+    { id: 'datos',     label: 'Mis datos',     icon: User  },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 pt-20">
@@ -57,7 +72,14 @@ function Dashboard({ user }: { user: UserProfile }) {
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">{user.name}</h1>
-                <p className="text-gray-500 text-sm">{user.email}</p>
+                <p className="text-gray-500 text-sm">
+                  {user.email}
+                  {user.isLiquidator && (
+                    <span className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-purple-600 bg-brand-purple-50 px-2 py-0.5 rounded-full">
+                      <Scale className="w-3 h-3" /> Liquidador
+                    </span>
+                  )}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -75,11 +97,7 @@ function Dashboard({ user }: { user: UserProfile }) {
 
         {/* Tabs */}
         <div className="flex gap-1 bg-gray-100 rounded-xl p-1 w-fit mb-8 flex-wrap">
-          {([
-            { id: 'favoritos', label: 'Mis favoritos', icon: Heart },
-            { id: 'visitas',   label: 'Mis visitas',   icon: Calendar },
-            { id: 'datos',     label: 'Mis datos',     icon: User  },
-          ] as { id: Tab; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
+          {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)}
               className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 tab === id ? 'bg-white text-brand-purple-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
@@ -90,10 +108,164 @@ function Dashboard({ user }: { user: UserProfile }) {
         </div>
 
         {/* Content */}
+        {tab === 'remates'   && user.isLiquidator && <LiquidatorRematesTab userId={user.id} />}
         {tab === 'favoritos' && <FavoritesTab userId={user.id} />}
         {tab === 'visitas'   && <MyVisitsTab />}
         {tab === 'datos'     && <ProfileTab user={user} />}
       </div>
+    </div>
+  );
+}
+
+// ── Tab Mis remates (liquidador, solo lectura) ──
+function LiquidatorRematesTab({ userId }: { userId: string }) {
+  const [auctions, setAuctions] = useState<Auction[]>([]);
+  const [interests, setInterests] = useState<FavoriteInterest[]>([]);
+  const [visits, setVisits] = useState<VisitRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([
+      fetchAuctionsByLiquidator(userId),
+      fetchFavoriteInterests(),
+      fetchLiquidatorVisitRequests(),
+    ])
+      .then(([a, i, v]) => {
+        setAuctions(a);
+        setInterests(i.filter(x => a.some(auc => auc.id === x.auctionId)));
+        setVisits(v);
+      })
+      .catch(e => setError((e as Error).message))
+      .finally(() => setLoading(false));
+  }, [userId]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-8 h-8 animate-spin text-brand-purple-400" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return <p className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3">{error}</p>;
+  }
+
+  if (auctions.length === 0) {
+    return (
+      <div className="text-center py-20">
+        <div className="w-20 h-20 bg-brand-purple-50 rounded-full flex items-center justify-center mx-auto mb-4">
+          <Scale className="w-9 h-9 text-brand-purple-300" />
+        </div>
+        <h2 className="text-xl font-bold text-gray-900 mb-2">Sin remates asociados</h2>
+        <p className="text-gray-500 max-w-md mx-auto">
+          Cuando La Martillera te asocie a un remate de Liquidación Concursal, aparecerá aquí.
+        </p>
+      </div>
+    );
+  }
+
+  const interestCounts = countByAuction(interests);
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-500">
+        {auctions.length} remate{auctions.length !== 1 ? 's' : ''} asociado{auctions.length !== 1 ? 's' : ''} · solo lectura
+      </p>
+      {auctions.map(a => {
+        const auctionInterests = interests.filter(i => i.auctionId === a.id);
+        const auctionVisits = visits.filter(v => v.auctionId === a.id);
+        const open = expanded === a.id;
+        return (
+          <div key={a.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+            <div className="p-5 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                {a.lotNumber && <p className="text-xs font-semibold text-brand-purple-600 mb-0.5">Lote {a.lotNumber}</p>}
+                <h3 className="font-bold text-gray-900">{a.title}</h3>
+                <p className="text-sm text-gray-500 mt-0.5">{a.commune}, {a.region}</p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <span className={clsx('badge text-xs',
+                    a.status === 'Disponible' ? 'bg-green-100 text-green-700' :
+                    a.status === 'Adjudicada' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-700'
+                  )}>{a.status}</span>
+                  <span className="badge text-xs bg-red-50 text-red-700">Liquidación Concursal</span>
+                </div>
+              </div>
+              <div className="text-right space-y-1">
+                <p className="font-bold text-brand-blue-600">{formatPrice(a)}</p>
+                <p className="text-xs text-gray-500">Subasta: {formatDate(a.auctionDate)}</p>
+                <p className="text-xs text-gray-500">
+                  {interestCounts[a.id] ?? 0} interesado{(interestCounts[a.id] ?? 0) !== 1 ? 's' : ''} · {auctionVisits.length} visita{auctionVisits.length !== 1 ? 's' : ''}
+                </p>
+                <div className="flex gap-2 justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setExpanded(open ? null : a.id)}
+                    className="text-xs font-semibold text-brand-purple-600 hover:underline"
+                  >
+                    {open ? 'Ocultar detalle' : 'Ver interés y visitas'}
+                  </button>
+                  <Link to={`/subastas/${a.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-gray-500 hover:text-gray-800">
+                    Ficha <ExternalLink className="w-3 h-3" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {open && (
+              <div className="border-t border-gray-100 bg-gray-50 px-5 py-4 grid md:grid-cols-2 gap-5">
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                    <Heart className="w-3.5 h-3.5 text-red-400" /> Interesados ({auctionInterests.length})
+                  </h4>
+                  {auctionInterests.length === 0 ? (
+                    <p className="text-sm text-gray-400">Nadie ha marcado este remate como favorito.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {auctionInterests.map(i => (
+                        <li key={`${i.userId}-${i.favoritedAt}`} className="bg-white rounded-xl px-3 py-2.5 text-sm border border-gray-100">
+                          <p className="font-medium text-gray-900">{i.name}</p>
+                          <p className="text-xs text-gray-500">{i.email}{i.phone ? ` · ${i.phone}` : ''}</p>
+                          <p className="text-[11px] text-gray-400 mt-0.5">{new Date(i.favoritedAt).toLocaleString('es-CL')}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-brand-purple-500" /> Visitas solicitadas ({auctionVisits.length})
+                  </h4>
+                  {auctionVisits.length === 0 ? (
+                    <p className="text-sm text-gray-400">Sin solicitudes de visita.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {auctionVisits.map(v => (
+                        <li key={v.id} className="bg-white rounded-xl px-3 py-2.5 text-sm border border-gray-100">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium text-gray-900">{v.name}</p>
+                              <p className="text-xs text-gray-500">{v.email} · {v.phone}</p>
+                              <p className="text-xs text-gray-600 mt-1">
+                                {formatDate(v.visitDate)} · {v.visitTime} hrs · {v.visitModality}
+                              </p>
+                            </div>
+                            <span className={clsx('badge text-[11px]', STATUS_STYLE[v.status])}>
+                              {STATUS_LABEL[v.status]}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

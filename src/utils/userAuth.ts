@@ -10,6 +10,7 @@ export interface UserProfile {
   phone?: string;
   createdAt: string;
   isAdmin?: boolean;
+  isLiquidator?: boolean;
   /** false = aún no autoriza el uso de datos (Ley 21.719). undefined = no aplica (mock/legacy). */
   privacyAccepted?: boolean;
 }
@@ -141,6 +142,7 @@ export async function initUserSession(): Promise<UserProfile | null> {
     phone: profile?.phone ?? undefined,
     createdAt: profile?.created_at ?? session.user.created_at,
     isAdmin: profile?.is_admin === true,
+    isLiquidator: profile?.is_liquidator === true,
     privacyAccepted,
   };
   localStorage.setItem(USER_KEY, JSON.stringify(user));
@@ -235,6 +237,7 @@ export async function loginUser(
     phone: profile?.phone ?? undefined,
     createdAt: profile?.created_at ?? new Date().toISOString(),
     isAdmin: profile?.is_admin === true,
+    isLiquidator: profile?.is_liquidator === true,
     privacyAccepted,
   };
   localStorage.setItem(USER_KEY, JSON.stringify(user));

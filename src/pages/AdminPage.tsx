@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, X, Save, LogOut, Search,
   LayoutGrid, Upload, Loader2, AlertCircle, RefreshCw,
-  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart, Handshake,
+  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart, Handshake, Scale,
 } from 'lucide-react';
 import AdminSaleRequestsTab from '../components/AdminSaleRequestsTab';
+import AdminLiquidatorsTab from '../components/AdminLiquidatorsTab';
+import { fetchLiquidators, SystemUser } from '../lib/liquidatorsApi';
 import { useAuctions } from '../hooks/useAuctions';
 import { createAuction, updateAuction, deleteAuction } from '../lib/auctionsApi';
 import { uploadFile } from '../lib/storageApi';
@@ -68,12 +70,15 @@ const EMPTY_FORM: FormData = {
   externalRegistrationUrl: '',
   visits: [],
   documents: {},
+  liquidatorId: undefined,
+  liquidatorName: undefined,
 };
 
-type Tab = 'subastas' | 'interes' | 'visitas' | 'ventas' | 'administradores';
+type Tab = 'subastas' | 'interes' | 'visitas' | 'ventas' | 'liquidadores' | 'administradores';
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const [liquidators, setLiquidators] = useState<SystemUser[]>([]);
   const { auctions, loading, error, reload } = useAuctions();
   const [activeTab, setActiveTab] = useState<Tab>('subastas');
   const [search, setSearch] = useState('');
@@ -92,6 +97,12 @@ export default function AdminPage() {
       .then(setFavoriteInterests)
       .catch(() => setFavoriteInterests([]));
   }, [auctions]);
+
+  useEffect(() => {
+    fetchLiquidators()
+      .then(setLiquidators)
+      .catch(() => setLiquidators([]));
+  }, [showForm, activeTab]);
 
   const filtered = auctions.filter(a =>
     a.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -133,6 +144,8 @@ export default function AdminPage() {
       externalRegistrationUrl: a.externalRegistrationUrl,
       visits: (a.visits ?? []).map(v => ({ ...v })),
       documents: { ...a.documents },
+      liquidatorId: a.liquidatorId,
+      liquidatorName: a.liquidatorName,
     });
     setEditingId(a.id);
     setSaveError('');
@@ -151,13 +164,22 @@ export default function AdminPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setSaveError('');
+    if (form.origin === 'Liquidación Concursal' && !form.liquidatorId) {
+      setSaveError('Los remates de Liquidación Concursal deben tener un liquidador asociado.');
+      return;
+    }
+    setSaving(true);
     try {
+      const payload: FormData = {
+        ...form,
+        liquidatorId: form.origin === 'Liquidación Concursal' ? form.liquidatorId : undefined,
+        liquidatorName: form.origin === 'Liquidación Concursal' ? form.liquidatorName : undefined,
+      };
       if (editingId) {
-        await updateAuction(editingId, form);
+        await updateAuction(editingId, payload);
       } else {
-        await createAuction(form);
+        await createAuction(payload);
       }
       reload();
       setShowForm(false);
@@ -267,6 +289,7 @@ export default function AdminPage() {
               { id: 'interes', label: 'Interés', icon: Heart },
               { id: 'visitas', label: 'Visitas', icon: Calendar },
               { id: 'ventas', label: 'Quiero vender', icon: Handshake },
+              { id: 'liquidadores', label: 'Liquidadores', icon: Scale },
               { id: 'administradores', label: 'Administradores', icon: Users },
             ] as { id: Tab; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
               <button
@@ -387,6 +410,7 @@ export default function AdminPage() {
         {/* ── Tab: Visitas ── */}
         {activeTab === 'visitas' && <AdminVisitsTab />}
         {activeTab === 'ventas' && <AdminSaleRequestsTab />}
+        {activeTab === 'liquidadores' && <AdminLiquidatorsTab />}
 
         {/* ── Tab: Administradores ── */}
         {activeTab === 'administradores' && <AdminUsersTab />}
@@ -507,10 +531,53 @@ export default function AdminPage() {
                   </div>
                   <div>
                     <label className="label">Origen del remate</label>
-                    <select className="input" value={form.origin} onChange={e => setField('origin', e.target.value as AuctionOrigin)}>
+                    <select
+                      className="input"
+                      value={form.origin}
+                      onChange={e => {
+                        const origin = e.target.value as AuctionOrigin;
+                        setForm(prev => ({
+                          ...prev,
+                          origin,
+                          ...(origin !== 'Liquidación Concursal'
+                            ? { liquidatorId: undefined, liquidatorName: undefined }
+                            : {}),
+                        }));
+                      }}
+                    >
                       {AUCTION_ORIGINS.map(o => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </div>
+                  {form.origin === 'Liquidación Concursal' && (
+                    <div className="sm:col-span-2">
+                      <label className="label">Liquidador *</label>
+                      {liquidators.length === 0 ? (
+                        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                          No hay liquidadores registrados. Agrégalos en la pestaña <strong>Liquidadores</strong> antes de publicar este remate.
+                        </p>
+                      ) : (
+                        <select
+                          className="input"
+                          required
+                          value={form.liquidatorId ?? ''}
+                          onChange={e => {
+                            const id = e.target.value;
+                            const liq = liquidators.find(l => l.id === id);
+                            setForm(prev => ({
+                              ...prev,
+                              liquidatorId: id || undefined,
+                              liquidatorName: liq?.name,
+                            }));
+                          }}
+                        >
+                          <option value="">Seleccionar liquidador…</option>
+                          {liquidators.map(l => (
+                            <option key={l.id} value={l.id}>{l.name} — {l.email}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1041,6 +1108,7 @@ interface AdminUser {
   name: string;
   email: string;
   is_admin: boolean;
+  is_liquidator?: boolean;
   created_at: string;
 }
 

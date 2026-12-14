@@ -89,6 +89,30 @@ export async function fetchAllVisitRequests(): Promise<VisitRequest[]> {
   return ((data ?? []) as VisitRequestRow[]).map(rowToVisitRequest);
 }
 
+/** Solicitudes de visita de los remates asociados al liquidador autenticado */
+export async function fetchLiquidatorVisitRequests(): Promise<VisitRequest[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data: auctions, error: aErr } = await supabase
+    .from('auctions')
+    .select('id')
+    .eq('liquidator_id', user.id);
+  if (aErr) throw new Error(aErr.message);
+
+  const ids = (auctions ?? []).map(a => a.id as string);
+  if (!ids.length) return [];
+
+  const { data, error } = await supabase
+    .from('visit_requests')
+    .select('*')
+    .in('auction_id', ids)
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as VisitRequestRow[]).map(rowToVisitRequest);
+}
+
 export async function updateVisitRequestStatus(
   id: string,
   status: VisitRequestStatus,
