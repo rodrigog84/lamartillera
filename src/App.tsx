@@ -57,6 +57,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import SellPage from './pages/SellPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import AcceptPrivacyPage from './pages/AcceptPrivacyPage';
+import PaymentResultPage from './pages/PaymentResultPage';
 import { initUserSession, getCurrentUser } from './utils/userAuth';
 import { PRIVACY_ACCEPT_PATH, PRIVACY_POLICY_PATH } from './utils/privacy';
 import { supabase } from './lib/supabase';
@@ -113,6 +114,7 @@ export default function App() {
         <Route path="/nueva-contrasena"     element={<ResetPasswordPage />} />
         <Route path={PRIVACY_POLICY_PATH}   element={<PrivacyPolicyPage />} />
         <Route path={PRIVACY_ACCEPT_PATH}   element={<AcceptPrivacyPage />} />
+        <Route path="/pago/resultado"       element={<PaymentResultPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, X, Save, LogOut, Search,
   LayoutGrid, Upload, Loader2, AlertCircle, RefreshCw,
-  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart, Handshake, Scale,
+  Users, ShieldCheck, ShieldOff, Calendar, Clock, Mail, Phone, Heart, Handshake, Scale, CreditCard,
 } from 'lucide-react';
 import AdminSaleRequestsTab from '../components/AdminSaleRequestsTab';
 import AdminLiquidatorsTab from '../components/AdminLiquidatorsTab';
+import AdminPaymentsTab from '../components/AdminPaymentsTab';
 import { fetchLiquidators, SystemUser } from '../lib/liquidatorsApi';
 import { useAuctions } from '../hooks/useAuctions';
 import { createAuction, updateAuction, deleteAuction } from '../lib/auctionsApi';
@@ -74,7 +75,7 @@ const EMPTY_FORM: FormData = {
   liquidatorName: undefined,
 };
 
-type Tab = 'subastas' | 'interes' | 'visitas' | 'ventas' | 'liquidadores' | 'administradores';
+type Tab = 'subastas' | 'interes' | 'visitas' | 'ventas' | 'pagos' | 'liquidadores' | 'administradores';
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -283,12 +284,13 @@ export default function AdminPage() {
             </div>
           </div>
           {/* Tabs */}
-          <div className="flex gap-1">
+          <div className="flex gap-1 overflow-x-auto">
             {([
               { id: 'subastas', label: 'Subastas', icon: LayoutGrid },
               { id: 'interes', label: 'Interés', icon: Heart },
               { id: 'visitas', label: 'Visitas', icon: Calendar },
               { id: 'ventas', label: 'Quiero vender', icon: Handshake },
+              { id: 'pagos', label: 'Pagos', icon: CreditCard },
               { id: 'liquidadores', label: 'Liquidadores', icon: Scale },
               { id: 'administradores', label: 'Administradores', icon: Users },
             ] as { id: Tab; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
@@ -296,7 +298,7 @@ export default function AdminPage() {
                 key={id}
                 onClick={() => setActiveTab(id)}
                 className={clsx(
-                  'flex items-center gap-2 px-5 py-3 text-sm font-semibold rounded-t-xl transition-colors',
+                  'flex items-center gap-2 px-5 py-3 text-sm font-semibold rounded-t-xl transition-colors whitespace-nowrap',
                   activeTab === id
                     ? 'bg-gray-50 text-brand-purple-700'
                     : 'text-blue-200 hover:text-white hover:bg-white/10'
@@ -428,6 +430,7 @@ export default function AdminPage() {
         {/* ── Tab: Visitas ── */}
         {activeTab === 'visitas' && <AdminVisitsTab />}
         {activeTab === 'ventas' && <AdminSaleRequestsTab />}
+        {activeTab === 'pagos' && <AdminPaymentsTab />}
         {activeTab === 'liquidadores' && <AdminLiquidatorsTab />}
 
         {/* ── Tab: Administradores ── */}

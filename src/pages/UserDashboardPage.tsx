@@ -1,6 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Navigate, Link } from 'react-router-dom';
-import { Heart, User, Phone, Mail, Save, Loader2, LogOut, CheckCircle, Edit2, ArrowLeft, LayoutGrid, Calendar, Clock, Scale, ExternalLink } from 'lucide-react';
+import { Heart, User, Phone, Mail, Save, Loader2, LogOut, CheckCircle, Edit2, ArrowLeft, LayoutGrid, Calendar, Clock, Scale, ExternalLink, Gavel, CreditCard, AlertCircle } from 'lucide-react';
+import {
+  Adjudication,
+  ADJ_STATUS_LABEL,
+  ADJ_STATUS_STYLE,
+  displayStatus,
+  fetchMyAdjudications,
+  formatCLP,
+  PAYMENT_TEST_AMOUNT,
+  startPayment,
+  timeLeft,
+} from '../lib/adjudicationsApi';
 import { getCurrentUser, logoutUser, updateUserProfile, UserProfile } from '../utils/userAuth';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAuctions } from '../hooks/useAuctions';
@@ -17,7 +28,7 @@ import { Auction } from '../types';
 import { formatDate, formatPrice } from '../utils/format';
 import clsx from 'clsx';
 
-type Tab = 'remates' | 'favoritos' | 'visitas' | 'datos';
+type Tab = 'adjudicaciones' | 'remates' | 'favoritos' | 'visitas' | 'datos';
 
 const STATUS_LABEL: Record<VisitRequestStatus, string> = {
   pendiente: 'Pendiente',
@@ -42,6 +53,16 @@ export default function UserDashboardPage() {
 
 function Dashboard({ user }: { user: UserProfile }) {
   const [tab, setTab] = useState<Tab>(user.isLiquidator ? 'remates' : 'favoritos');
+  const [adjudications, setAdjudications] = useState<Adjudication[]>([]);
+
+  useEffect(() => {
+    fetchMyAdjudications(user.id)
+      .then(list => {
+        setAdjudications(list);
+        if (list.some(a => displayStatus(a) === 'pendiente')) setTab('adjudicaciones');
+      })
+      .catch(() => { /* sin adjudicaciones o tabla aún no creada */ });
+  }, [user.id]);
 
   const handleLogout = async () => {
     await logoutUser();
@@ -49,6 +70,7 @@ function Dashboard({ user }: { user: UserProfile }) {
   };
 
   const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
+    ...(adjudications.length ? [{ id: 'adjudicaciones' as const, label: 'Mis adjudicaciones', icon: Gavel }] : []),
     ...(user.isLiquidator ? [{ id: 'remates' as const, label: 'Mis remates', icon: Scale }] : []),
     { id: 'favoritos', label: 'Mis favoritos', icon: Heart },
     { id: 'visitas',   label: 'Mis visitas',   icon: Calendar },
@@ -108,11 +130,115 @@ function Dashboard({ user }: { user: UserProfile }) {
         </div>
 
         {/* Content */}
+        {tab === 'adjudicaciones' && <AdjudicationsTab items={adjudications} />}
         {tab === 'remates'   && user.isLiquidator && <LiquidatorRematesTab userId={user.id} />}
         {tab === 'favoritos' && <FavoritesTab userId={user.id} />}
         {tab === 'visitas'   && <MyVisitsTab />}
         {tab === 'datos'     && <ProfileTab user={user} />}
       </div>
+    </div>
+  );
+}
+
+// ── Tab Mis adjudicaciones (pago de la diferencia vía Payku) ──
+function AdjudicationsTab({ items }: { items: Adjudication[] }) {
+  const [paying, setPaying] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  const handlePay = async (a: Adjudication) => {
+    setError('');
+    setPaying(a.id);
+    try {
+      window.location.href = await startPayment(a.id);
+    } catch (e) {
+      setError((e as Error).message);
+      setPaying(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-500">
+        Felicitaciones por tu adjudicación. Tu garantía ya fue abonada; aquí pagas la diferencia dentro del plazo indicado.
+      </p>
+      {error && (
+        <p className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
+        </p>
+      )}
+      {items.map(a => {
+        const st = displayStatus(a);
+        const amountToCharge = a.testMode ? PAYMENT_TEST_AMOUNT : a.balanceAmount;
+        return (
+          <div key={a.id} className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+            <div className="p-5 flex flex-wrap items-start justify-between gap-3 border-b border-gray-50">
+              <div className="min-w-0">
+                {a.lotNumber && <p className="text-xs font-semibold text-brand-purple-600 mb-0.5">Lote {a.lotNumber}</p>}
+                <Link to={`/subastas/${a.auctionId}`} className="font-bold text-gray-900 hover:text-brand-purple-600 transition-colors">
+                  {a.auctionTitle}
+                </Link>
+              </div>
+              <span className={clsx('badge text-xs', ADJ_STATUS_STYLE[st])}>{ADJ_STATUS_LABEL[st]}</span>
+            </div>
+
+            <div className="p-5 grid sm:grid-cols-3 gap-4 text-sm">
+              <div>
+                <p className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Monto adjudicado</p>
+                <p className="font-semibold text-gray-900 mt-1">{formatCLP(a.adjudicatedAmount)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Garantía abonada</p>
+                <p className="font-semibold text-gray-900 mt-1">− {formatCLP(a.guaranteeAmount)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Diferencia a pagar</p>
+                <p className="font-black text-lg text-brand-purple-700 mt-0.5">{formatCLP(a.balanceAmount)}</p>
+              </div>
+            </div>
+
+            <div className="px-5 pb-5">
+              {st === 'pendiente' && (
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-brand-purple-50 rounded-xl px-4 py-3">
+                  <div className="text-sm">
+                    <p className="text-brand-purple-800 font-semibold flex items-center gap-1.5">
+                      <Clock className="w-4 h-4" /> Te quedan {timeLeft(a.dueDate)} para pagar
+                    </p>
+                    <p className="text-xs text-brand-purple-600 mt-0.5">
+                      Vence el {new Date(a.dueDate).toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' })}
+                    </p>
+                    {a.testMode && (
+                      <p className="text-xs text-amber-700 mt-1 font-medium">
+                        Pago de prueba: se cobrarán solo {formatCLP(PAYMENT_TEST_AMOUNT)}.
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handlePay(a)}
+                    disabled={paying !== null}
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-brand-blue-500 to-brand-purple-500 text-white font-bold rounded-xl hover:opacity-90 transition-opacity shadow-md disabled:opacity-60"
+                  >
+                    {paying === a.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                    {paying === a.id ? 'Redirigiendo a Payku…' : `Pagar ${formatCLP(amountToCharge)}`}
+                  </button>
+                </div>
+              )}
+              {st === 'pagado' && (
+                <p className="flex items-center gap-2 text-sm text-green-700 bg-green-50 rounded-xl px-4 py-3">
+                  <CheckCircle className="w-4 h-4" />
+                  Pago recibido{a.paidAt ? ` el ${new Date(a.paidAt).toLocaleString('es-CL', { dateStyle: 'long', timeStyle: 'short' })}` : ''}
+                  {a.paymentMedia ? ` vía ${a.paymentMedia}` : ''}. Te contactaremos para los siguientes pasos.
+                </p>
+              )}
+              {st === 'vencido' && (
+                <p className="flex items-center gap-2 text-sm text-red-700 bg-red-50 rounded-xl px-4 py-3">
+                  <AlertCircle className="w-4 h-4" />
+                  El plazo para pagar venció. Escríbenos a contacto@lamartillera.cl.
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
