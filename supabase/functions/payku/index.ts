@@ -266,9 +266,9 @@ async function handleCreate(admin: SupabaseClient, req: Request, body: Record<st
     additional_parameters: { order_ext: a.id },
   };
 
-  // La orden de Payku no debe sobrevivir al plazo de pago (mínimo 5 min en el futuro)
-  const due = new Date(a.due_date);
-  if (due.getTime() - Date.now() > 10 * 60 * 1000) payload.expired = santiagoDateTime(due);
+  // Payku exige que expire entre 5 min y 1 día desde ahora, y no debe sobrevivir al plazo de pago
+  const expiresAt = Math.min(new Date(a.due_date).getTime(), Date.now() + 23 * 3_600_000);
+  if (expiresAt - Date.now() > 10 * 60 * 1000) payload.expired = santiagoDateTime(new Date(expiresAt));
 
   const { ok, data } = await paykuFetch('/transaction', { method: 'POST', body: JSON.stringify(payload) });
   if (!ok || !data.url || !data.id) {
